@@ -3,7 +3,7 @@ services:
   - type: web
     name: bati-market
     runtime: node
-    plan: starter
+    plan: free
     region: frankfurt
     buildCommand: npm run build
     startCommand: npm start
