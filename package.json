@@ -1,0 +1,16 @@
+{
+  "name": "bati-market",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BATI MARKET — plateforme e-commerce de matériaux de construction (Bénin)",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "install:all": "npm --prefix server ci && npm --prefix web ci",
+    "build": "npm run install:all && npm --prefix web run build",
+    "start": "node server/src/index.js",
+    "dev:api": "npm --prefix server run dev",
+    "dev:web": "npm --prefix web run dev",
+    "seed:demo": "npm --prefix server run seed:demo",
+    "test": "npm --prefix server test"
+  }
+}
