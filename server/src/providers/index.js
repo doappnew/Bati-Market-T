@@ -3,8 +3,9 @@
 const config = require('../config');
 const cinetpay = require('./cinetpay');
 const paydunya = require('./paydunya');
+const pi = require('./pi');
 
-const registry = { cinetpay, paydunya };
+const registry = { pi, cinetpay, paydunya };
 if (config.env === 'test') registry.mock = require('./mock');
 
 const available = () => Object.entries(registry).filter(([, p]) => p.isConfigured()).map(([name, p]) => ({ name, label: p.label, methods: p.methods }));

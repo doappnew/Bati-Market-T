@@ -29,7 +29,7 @@ async function validatePromo(client, code, subtotal, user) {
   const fail = m => { const e = new Error(m); e.status = 400; e.code = 'promo'; throw e; };
   if (!p) fail('Code promo invalide ou expiré');
   if (p.max_uses != null && p.used_count >= p.max_uses) fail('Ce code promo a atteint sa limite d\'utilisation');
-  if (subtotal < Number(p.min_order)) fail(`Commande minimale de ${p.min_order} FCFA requise pour ce code`);
+  if (subtotal < Number(p.min_order)) fail(`Commande minimale de ${Number(p.min_order) / 1000} π requise pour ce code`);
   if (p.pro_only && !(user && user.role === 'pro' && user.pro_status === 'approved')) fail('Code réservé aux comptes professionnels');
   let discount = p.kind === 'percent' ? Math.floor(subtotal * Number(p.value) / 100) : Number(p.value);
   discount = Math.min(discount, subtotal);

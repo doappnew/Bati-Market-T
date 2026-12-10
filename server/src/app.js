@@ -17,7 +17,9 @@ function createApp() {
   app.disable('x-powered-by');
   app.use(helmet({
     contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], imgSrc: ["'self'", 'data:', 'blob:'], styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-      fontSrc: ["'self'", 'https://fonts.gstatic.com'], scriptSrc: ["'self'"], connectSrc: ["'self'"], frameAncestors: ["'none'"], objectSrc: ["'none'"] } },
+      fontSrc: ["'self'", 'https://fonts.gstatic.com'], scriptSrc: ["'self'", 'https://sdk.minepi.com'], connectSrc: ["'self'", 'https://*.minepi.com'],
+      frameSrc: ["'self'", 'https://*.minepi.com'], frameAncestors: ["'self'", 'https://*.minepi.com', 'https://*.pinet.com'], objectSrc: ["'none'"] } },
+    frameguard: false,
     crossOriginResourcePolicy: { policy: 'same-site' },
   }));
   app.use(compression());
@@ -46,6 +48,8 @@ function createApp() {
 
   app.get('/api/health', L.wrap(async (_req, res) => { await query('SELECT 1'); res.json({ ok: true, time: new Date().toISOString() }); }));
   app.use('/api/auth', require('./routes/auth'));
+  app.use('/api/pi', require('./routes/pi'));
+  app.use('/api', require('./routes/services'));
   app.use('/api', require('./routes/catalog'));
   app.use('/api', require('./routes/shop'));
   app.use('/api/admin', require('./routes/admin'));
@@ -67,6 +71,12 @@ function createApp() {
   app.get('/img/:root/:name.svg', (req, res) => {
     const label = req.query.t ? String(req.query.t).slice(0, 60) : '';
     res.type('image/svg+xml').set('Cache-Control', 'public, max-age=86400').send(art.svg(req.params.root, label, { withLabel: !!label }));
+  });
+
+  // Vérification de domaine Pi Network (clé fournie par le Developer Portal)
+  app.get('/validation-key.txt', (_req, res) => {
+    if (!config.payments.pi.validationKey) return res.status(404).type('text/plain').send('Clé de validation non configurée');
+    res.type('text/plain').send(config.payments.pi.validationKey);
   });
 
   // Front-end compilé (production)

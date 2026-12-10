@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const { tx } = require('../db');
-const { bad, conflict, notFound, notify, audit } = require('../lib');
+const { bad, conflict, notFound, notify, audit, fcfa } = require('../lib');
 const { priceFor, deliveryFee, validatePromo } = require('./pricing');
 const stock = require('./stock');
 const config = require('../config');
@@ -113,7 +113,7 @@ async function placeOrder(client, user, opts) {
   await stock.reserve(client, order.id, warehouseId, lines, user.id);
   if (promo) await client.query('UPDATE promotions SET used_count = used_count + 1 WHERE id=$1', [promo.id]);
   await history(client, order.id, 'pending_payment', 'Commande créée', user.id);
-  await notify(user.id, 'order', `Commande ${number} enregistrée`, `Total : ${total} FCFA. Procédez au paiement pour la confirmer.`, `/compte/commandes/${order.id}`, client);
+  await notify(user.id, 'order', `Commande ${number} enregistrée`, `Total : ${fcfa(total)}. Procédez au paiement pour la confirmer.`, `/compte/commandes/${order.id}`, client);
   return order;
 }
 

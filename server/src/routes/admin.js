@@ -449,4 +449,38 @@ r.post('/complaints/:id/respond', P('orders'), L.wrap(async (req, res) => {
 }));
 r.get('/audit', L.requireRoles('admin'), L.wrap(async (_q, res) => res.json({ logs: (await query('SELECT a.*, u.full_name FROM audit_logs a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.id DESC LIMIT 200')).rows })));
 
+
+// ───────── Services & demandes de devis ─────────
+const srv = require('../services/serviceRequests');
+const svcSchema = z.object({ name: z.string().trim().min(2).max(120), description: z.string().trim().max(2000).default(''), image_url: z.string().trim().max(500).optional().nullable(),
+  from_price: z.coerce.number().int().min(0).optional().nullable(), sort_order: z.coerce.number().int().default(0), is_active: z.boolean().default(true) });
+r.get('/services', P('services'), L.wrap(async (_q, res) => res.json({ services: (await query('SELECT * FROM services ORDER BY sort_order, name')).rows })));
+r.post('/services', P('services'), L.wrap(async (req, res) => {
+  const b = L.parse(svcSchema, req.body);
+  const { rows } = await query('INSERT INTO services(slug,name,description,image_url,from_price,sort_order,is_active) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *',
+    [L.slugify(b.name) + '-' + crypto.randomBytes(2).toString('hex'), b.name, b.description, b.image_url || null, b.from_price ?? null, b.sort_order, b.is_active]);
+  await L.audit(req, 'service.create', 'service', rows[0].id); res.status(201).json({ service: rows[0] });
+}));
+r.put('/services/:id', P('services'), L.wrap(async (req, res) => {
+  const b = L.parse(svcSchema, req.body);
+  const { rows } = await query('UPDATE services SET name=$1,description=$2,image_url=$3,from_price=$4,sort_order=$5,is_active=$6 WHERE id=$7 RETURNING *',
+    [b.name, b.description, b.image_url || null, b.from_price ?? null, b.sort_order, b.is_active, L.parse(id, req.params.id)]);
+  if (!rows[0]) throw L.notFound(); await L.audit(req, 'service.update', 'service', rows[0].id); res.json({ service: rows[0] });
+}));
+r.get('/service-requests', P('services'), L.wrap(async (req, res) => res.json({ requests: await srv.listAll({ status: req.query.status, q: req.query.q }) })));
+r.get('/service-requests/:id', P('services'), L.wrap(async (req, res) => res.json({ request: await srv.get(L.parse(id, req.params.id)) })));
+r.post('/service-requests/:id/quote', P('services'), L.wrap(async (req, res) => {
+  const b = L.parse(z.object({ amount: z.coerce.number().int().positive().max(1e12), details: z.string().trim().min(3).max(3000),
+    valid_until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable() }), req.body);
+  await srv.quote(req, L.parse(id, req.params.id), b); res.json({ ok: true });
+}));
+r.post('/service-requests/:id/schedule', P('services'), L.wrap(async (req, res) => {
+  const b = L.parse(z.object({ scheduled_for: z.string().datetime({ offset: true }), note: z.string().trim().max(500).optional() }), req.body);
+  await srv.schedule(req, L.parse(id, req.params.id), b); res.json({ ok: true });
+}));
+r.post('/service-requests/:id/status', P('services'), L.wrap(async (req, res) => {
+  const b = L.parse(z.object({ status: z.enum(['in_progress', 'completed', 'declined', 'cancelled']), note: z.string().trim().max(500).optional() }), req.body);
+  await srv.setStatus(req, L.parse(id, req.params.id), b.status, b.note); res.json({ ok: true });
+}));
+
 module.exports = r;

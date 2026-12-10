@@ -86,7 +86,7 @@ const quotePdf = ({ quote, items, customer }) => toBuffer(doc => {
   rows.push(['Transport', fcfa(quote.transport_fee)], ['TOTAL', fcfa(quote.total), true]);
   totals(doc, rows);
   doc.font('Helvetica').fontSize(9).fillColor(GREY);
-  if (quote.valid_until) doc.text(`Devis valable jusqu'au ${fmtDate(quote.valid_until)}. Prix en FCFA, sous réserve de disponibilité des stocks.`);
+  if (quote.valid_until) doc.text(`Devis valable jusqu'au ${fmtDate(quote.valid_until)}. Prix en Pi (π), sous réserve de disponibilité des stocks.`);
   if (quote.admin_notes) doc.moveDown(0.5).fillColor('#111').text(quote.admin_notes);
 });
 

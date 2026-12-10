@@ -23,12 +23,13 @@ module.exports = {
   corsOrigins: (process.env.CORS_ORIGINS || 'http://localhost:5173').split(',').map(s => s.trim()),
   company: {
     name: 'BATI MARKET',
-    address: process.env.COMPANY_ADDRESS || 'Cotonou, Bénin',
-    phone: process.env.COMPANY_PHONE || '+229 00 00 00 00',
-    email: process.env.COMPANY_EMAIL || 'contact@batimarket.bj',
+    address: process.env.COMPANY_ADDRESS || 'Abidjan, Côte d\'Ivoire',
+    phone: process.env.COMPANY_PHONE || '+225 00 00 00 00 00',
+    email: process.env.COMPANY_EMAIL || 'contact@batimarket.ci',
     ifu: process.env.COMPANY_IFU || '',
   },
   payments: {
+    pi: { apiKey: process.env.PI_API_KEY || '', apiBase: process.env.PI_API_BASE || 'https://api.minepi.com/v2', validationKey: process.env.PI_VALIDATION_KEY || '' },
     // Aucune confirmation n'est jamais simulée : sans clés réelles, seul le paiement manuel (encaissé par un admin) existe.
     cinetpay: {
       apiKey: process.env.CINETPAY_API_KEY || '',
@@ -43,6 +44,6 @@ module.exports = {
       mode: process.env.PAYDUNYA_MODE || 'test',
     },
   },
-  loyalty: { pointsPerFcfa: 1000, pointValueFcfa: 5 }, // 1 point / 1000 FCFA, 1 point = 5 FCFA
+  loyalty: { pointsPerFcfa: 1000, pointValueFcfa: 100 }, // 1 point par π dépensé (1000 mπ), 1 point = 0,1 π
   maxUploadBytes: 5 * 1024 * 1024,
 };

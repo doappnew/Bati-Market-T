@@ -89,7 +89,7 @@ async function seedBase() {
   const { rowCount } = await pool.query('SELECT 1 FROM vendors WHERE is_platform');
   if (!rowCount) await pool.query("INSERT INTO vendors(name,slug,is_platform,status) VALUES ('BATI MARKET','bati-market',true,'approved')");
   const { rowCount: w } = await pool.query('SELECT 1 FROM warehouses');
-  if (!w) await pool.query("INSERT INTO warehouses(name,city,address) VALUES ('Entrepôt principal Cotonou','Cotonou','Zone industrielle de Cotonou'),('Dépôt Porto-Novo','Porto-Novo','Route de Porto-Novo')");
+  if (!w) await pool.query("INSERT INTO warehouses(name,city,address) VALUES ('Entrepôt principal Abidjan','Abidjan','Zone industrielle de Yopougon, Abidjan'),('Dépôt Bouaké','Bouaké','Route de Yamoussoukro, Bouaké')");
 }
 
 async function seedDemo() {

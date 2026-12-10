@@ -46,7 +46,7 @@ async function loadUser(req, _res, next) {
     if (!token) return next();
     const payload = jwt.verify(token, config.jwtSecret);
     const { rows } = await query(
-      'SELECT id,email,phone,full_name,role,company_name,pro_status,loyalty_points,referral_code,is_active,token_version FROM users WHERE id=$1', [payload.sub]);
+      'SELECT id,email,phone,full_name,role,company_name,pro_status,loyalty_points,referral_code,is_active,token_version,pi_uid,pi_username FROM users WHERE id=$1', [payload.sub]);
     const u = rows[0];
     if (u && u.is_active && u.token_version === payload.v) req.user = u;
   } catch { /* jeton invalide : requête anonyme */ }
@@ -58,7 +58,7 @@ const requireAuth = (req, _res, next) =>
 // Rôles & permissions
 const PERMISSIONS = {
   admin: ['*'],
-  manager: ['catalog', 'stock', 'orders', 'quotes', 'payments', 'deliveries', 'promotions', 'suppliers', 'stats', 'customers'],
+  manager: ['services', 'catalog', 'stock', 'orders', 'quotes', 'payments', 'deliveries', 'promotions', 'suppliers', 'stats', 'customers'],
   driver: ['deliveries_own'],
 };
 function can(user, perm) {
@@ -92,7 +92,8 @@ async function notify(userId, type, title, body, link, client) {
   await q('INSERT INTO notifications(user_id,type,title,body,link) VALUES ($1,$2,$3,$4,$5)', [userId, type, title, body || null, link || null]);
 }
 
-const fcfa = n => new Intl.NumberFormat('fr-FR').format(n).replace(/ | /g, ' ') + ' FCFA';
+const pi = n => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 }).format(Number(n) / 1000).replace(/[\u202f\u00a0]/g, ' ') + ' π';
+const fcfa = pi;
 const slugify = s => s.toString().replace(/œ/gi, 'oe').replace(/æ/gi, 'ae').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
   .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
 
@@ -102,5 +103,5 @@ const UNIT_LABELS = { piece: 'pièce', sac: 'sac', kg: 'kg', tonne: 'tonne', met
 module.exports = {
   z, HttpError, bad, notFound, forbidden, conflict, wrap, parse,
   signToken, setAuthCookie, clearAuthCookie, loadUser, requireAuth, requirePerm, requireRoles, can, isStaff,
-  audit, notify, fcfa, slugify, UNITS, UNIT_LABELS, PERMISSIONS,
+  audit, notify, pi, fcfa, slugify, UNITS, UNIT_LABELS, PERMISSIONS,
 };

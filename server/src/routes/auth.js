@@ -11,7 +11,7 @@ const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: process.env.NOD
 
 const password = z.string().min(8, 'au moins 8 caractères').max(100).regex(/[A-Za-z]/, 'doit contenir une lettre').regex(/[0-9]/, 'doit contenir un chiffre');
 const phone = z.string().trim().regex(/^\+?[0-9 ]{8,16}$/, 'numéro invalide');
-const publicUser = u => ({ id: u.id, email: u.email, phone: u.phone, full_name: u.full_name, role: u.role, company_name: u.company_name,
+const publicUser = u => ({ pi_linked: !!u.pi_uid, pi_username: u.pi_username || null, id: u.id, email: u.email, phone: u.phone, full_name: u.full_name, role: u.role, company_name: u.company_name,
   pro_status: u.pro_status, loyalty_points: u.loyalty_points, referral_code: u.referral_code });
 
 r.post('/register', authLimiter, L.wrap(async (req, res) => {
@@ -60,6 +60,34 @@ r.post('/login', authLimiter, L.wrap(async (req, res) => {
   if (['admin', 'manager', 'driver'].includes(u.role)) await L.audit(req, 'auth.login', 'user', u.id);
   L.setAuthCookie(res, L.signToken(u));
   res.json({ user: publicUser(u) });
+}));
+
+// Connexion / liaison Pi : seul le jeton d'accès est envoyé ; l'identité est vérifiée auprès de Pi (/v2/me).
+r.post('/pi', authLimiter, L.wrap(async (req, res) => {
+  const b = L.parse(z.object({ accessToken: z.string().min(10).max(4000) }), req.body);
+  const piApi = require('../services/piApi');
+  let me;
+  try { me = await piApi.me(b.accessToken); } catch (e) { throw new L.HttpError(401, 'Connexion Pi impossible : jeton non reconnu', 'pi_auth'); }
+  if (!me || !me.uid) throw new L.HttpError(401, 'Connexion Pi impossible', 'pi_auth');
+  const { rows: [byUid] } = await query('SELECT * FROM users WHERE pi_uid=$1', [me.uid]);
+  let user;
+  if (req.user) {                                   // compte déjà connecté : on lie Pi
+    if (byUid && byUid.id !== req.user.id) throw L.conflict('Ce compte Pi est déjà lié à un autre compte BATI MARKET');
+    const { rows } = await query('UPDATE users SET pi_uid=$1, pi_username=$2 WHERE id=$3 RETURNING *', [me.uid, me.username || null, req.user.id]);
+    user = rows[0];
+  } else if (byUid) {                               // retour d'un utilisateur Pi connu
+    if (!byUid.is_active) throw L.forbidden('Compte désactivé');
+    user = byUid;
+  } else {                                          // première visite : compte créé à partir du nom Pi
+    const hash = await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 10);
+    const { rows } = await query(
+      `INSERT INTO users(email,password_hash,full_name,role,referral_code,pi_uid,pi_username) VALUES ($1,$2,$3,'customer',$4,$5,$6) RETURNING *`,
+      [`pi_${me.uid}@pi.batimarket.local`, hash, me.username || 'Utilisateur Pi', 'BM' + crypto.randomBytes(3).toString('hex').toUpperCase(), me.uid, me.username || null]);
+    user = rows[0];
+    await L.notify(user.id, 'welcome', 'Bienvenue sur BATI MARKET', 'Votre compte Pi est prêt.', '/profil');
+  }
+  L.setAuthCookie(res, L.signToken(user));
+  res.json({ user: publicUser(user) });
 }));
 
 r.post('/logout', (req, res) => { L.clearAuthCookie(res); res.json({ ok: true }); });

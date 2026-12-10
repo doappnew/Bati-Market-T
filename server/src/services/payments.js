@@ -4,6 +4,7 @@ const { bad, conflict, notFound, notify, audit, fcfa } = require('../lib');
 const providers = require('../providers');
 const orders = require('./orders');
 const stock = require('./stock');
+const serviceRequests = require('./serviceRequests');
 
 const newReference = () => 'BMP-' + crypto.randomBytes(7).toString('hex').toUpperCase();
 
@@ -57,6 +58,7 @@ async function initiate(user, orderId, providerName, method) {
 async function applySuccess(client, paymentId, { method, raw } = {}) {
   const { rows: [pay] } = await client.query('SELECT * FROM payments WHERE id=$1 FOR UPDATE', [paymentId]);
   if (pay.status === 'succeeded') return { alreadyApplied: true, payment: pay };
+  if (pay.service_request_id) return serviceRequests.applyPayment(client, pay, { method, raw });
   const { rows: [order] } = await client.query('SELECT * FROM orders WHERE id=$1 FOR UPDATE', [pay.order_id]);
 
   const receipt = `REC-${new Date().getFullYear()}-${String(pay.id).padStart(6, '0')}`;
@@ -93,6 +95,7 @@ async function applySuccess(client, paymentId, { method, raw } = {}) {
 
 async function markFailed(client, pay, reason, status = 'failed') {
   await client.query('UPDATE payments SET status=$1, failure_reason=$2 WHERE id=$3 AND status<>\'succeeded\'', [status, reason, pay.id]);
+  if (pay.service_request_id) return;
   await client.query("UPDATE orders SET status='pending_payment', updated_at=now() WHERE id=$1 AND status='payment_in_progress' AND amount_paid=0", [pay.order_id]);
   const { rows: [o] } = await client.query('SELECT user_id, number, id FROM orders WHERE id=$1', [pay.order_id]);
   await notify(o.user_id, 'payment', `Paiement échoué — ${o.number}`, reason || 'Le paiement n\'a pas abouti. Vous pouvez réessayer.', `/compte/commandes/${o.id}`, client);
@@ -150,7 +153,7 @@ async function recordManual(req, orderId, { amount, method, note }) {
     if (!order) throw notFound('Commande introuvable');
     if (['cancelled', 'refunded'].includes(order.status)) throw conflict('Commande annulée ou remboursée');
     const remaining = order.total - order.amount_paid;
-    if (amount > remaining) throw bad(`Le montant dépasse le solde restant (${remaining} FCFA)`);
+    if (amount > remaining) throw bad(`Le montant dépasse le solde restant (${fcfa(remaining)})`);
     const purpose = order.amount_paid > 0 ? 'balance' : (amount < order.total ? 'deposit' : 'full');
     const { rows: [pay] } = await client.query(
       `INSERT INTO payments(order_id,user_id,provider,method,purpose,amount,reference,raw_payload)
@@ -170,7 +173,7 @@ async function refund(req, orderId, { amount, reason, restock }) {
     const refundable = order.amount_paid - order.amount_refunded;
     if (refundable <= 0) throw conflict('Aucun montant remboursable');
     const amt = amount == null ? refundable : amount;
-    if (amt > refundable) throw bad(`Montant maximal remboursable : ${refundable} FCFA`);
+    if (amt > refundable) throw bad(`Montant maximal remboursable : ${fcfa(refundable)}`);
     const reference = newReference();
     const { rows: [pay] } = await client.query(
       `INSERT INTO payments(order_id,user_id,provider,kind,purpose,amount,status,reference,confirmed_at,raw_payload,receipt_number)
@@ -211,10 +214,30 @@ async function reconcile() {
     if (r.payments_sum !== r.amount_paid) probs.push(`Paiements (${r.payments_sum}) ≠ montant payé de la commande (${r.amount_paid})`);
     if (r.refunds_sum !== r.amount_refunded) probs.push(`Remboursements (${r.refunds_sum}) ≠ montant remboursé (${r.amount_refunded})`);
     if (r.ledger_net !== r.payments_sum - r.refunds_sum) probs.push(`Grand livre (${r.ledger_net}) ≠ flux nets (${r.payments_sum - r.refunds_sum})`);
-    if (r.amount_paid > r.total) probs.push(`Trop-perçu de ${r.amount_paid - r.total} FCFA`);
+    if (r.amount_paid > r.total) probs.push(`Trop-perçu de ${fcfa(r.amount_paid - r.total)}`);
     if (probs.length) issues.push({ order_id: r.id, number: r.number, problems: probs });
   }
   return { checked: rows.length, issues };
 }
 
-module.exports = { initiate, applySuccess, confirmWithProvider, handleWebhook, recordManual, refund, reconcile, newReference };
+// Paiement du devis d'une demande de service : le montant est celui du devis, fixé côté serveur.
+async function initiateService(user, requestId) {
+  const provider = providers.get('pi');
+  if (!provider || !provider.isConfigured()) throw bad('Le paiement Pi n\'est pas encore activé sur la plateforme');
+  return tx(async client => {
+    const { rows: [sr] } = await client.query('SELECT * FROM service_requests WHERE id=$1 AND user_id=$2 FOR UPDATE', [requestId, user.id]);
+    if (!sr) throw notFound('Demande introuvable');
+    if (sr.status !== 'quoted' || !sr.quote_amount) throw conflict('Aucun devis à payer pour cette demande');
+    if (sr.quote_valid_until) {
+      const end = new Date(sr.quote_valid_until); end.setHours(23, 59, 59, 999);
+      if (end < new Date()) throw conflict('Ce devis a expiré : demandez un nouveau devis');
+    }
+    await client.query("UPDATE payments SET status='cancelled' WHERE service_request_id=$1 AND status='pending' AND kind='payment'", [sr.id]);
+    const { rows: [payment] } = await client.query(
+      `INSERT INTO payments(service_request_id,user_id,provider,method,purpose,amount,reference) VALUES ($1,$2,'pi','pi','full',$3,$4) RETURNING *`,
+      [sr.id, user.id, sr.quote_amount, newReference()]);
+    return { reference: payment.reference, amount: payment.amount, purpose: 'full', memo: `Devis ${sr.number}` };
+  });
+}
+
+module.exports = { initiateService, initiate, applySuccess, confirmWithProvider, handleWebhook, recordManual, refund, reconcile, newReference };
