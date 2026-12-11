@@ -26,7 +26,7 @@ export function ServiceRequestAdmin() {
   const sendQuote = e => { e.preventDefault(); run(() => api.post(`/api/admin/service-requests/${r.id}/quote`, { amount: toMilli(q.amount), details: q.details, valid_until: q.valid_until || undefined }), 'Devis envoyé au client'); };
   const schedule = e => { e.preventDefault(); run(() => api.post(`/api/admin/service-requests/${r.id}/schedule`, { scheduled_for: new Date(sch.at).toISOString(), note: sch.note || undefined }), 'Intervention planifiée'); };
   const setS = (status, note) => run(() => api.post(`/api/admin/service-requests/${r.id}/status`, { status, note }), 'Statut mis à jour');
-  return (<><H1 actions={<Link className="btn ghost small" to="/admin/demandes">Retour</Link>}>{r.number}</H1><ErrorBox error={err} />
+  return (<><H1 actions={<>{r.quote_amount > 0 && <a className="btn ghost small" href={`/api/admin/service-requests/${r.id}/quote.pdf`}>Devis (PDF)</a>}<Link className="btn ghost small" to="/admin/demandes">Retour</Link></>}>{r.number}</H1><ErrorBox error={err} />
     <div className="card"><div className="row"><b>{r.service_name}</b><Badge map={SERVICE_STATUS} k={r.status} /></div><p><b>{r.title}</b></p><p style={{ whiteSpace: 'pre-wrap' }}>{r.description}</p>
       <p className="muted">{r.customer_name} · {r.customer_email} · {r.phone}<br />{r.address}, {r.city}{r.desired_date ? ` · souhaité le ${r.desired_date}` : ''}{r.budget ? ` · budget ${fcfa(r.budget)}` : ''}</p></div>
     {['requested', 'quoted'].includes(r.status) && <form className="card" onSubmit={sendQuote}><h3>{r.status === 'quoted' ? 'Modifier le devis' : 'Établir le devis'}</h3>
@@ -43,7 +43,15 @@ export function ServiceRequestAdmin() {
       {r.status === 'in_progress' && <button className="btn small" onClick={() => setS('completed')}>Marquer terminé</button>}
       {['requested', 'quoted'].includes(r.status) && <button className="btn ghost small" onClick={() => setS('declined', 'Demande refusée')}>Refuser la demande</button>}</div></div>
     <div className="card"><h3>Historique</h3><ul>{r.events.map((e, i) => <li key={i}>{dateTimeFr(e.created_at)} — {e.note || e.status}</li>)}</ul>
-      {r.payments.length > 0 && <><h3>Paiements</h3><ul>{r.payments.map(p => <li key={p.reference}>{p.reference} — {fcfa(p.amount)} — {p.status}</li>)}</ul></>}</div></>);
+      {r.payments.length > 0 && <><h3>Paiements</h3><ul>{r.payments.map(p => <li key={p.reference}>{p.purpose === 'request_fee' ? 'Frais de demande' : 'Devis'} — {fcfa(p.amount)} — {p.status}{p.status === 'succeeded' && <> — <a href={`/api/payments/${p.reference}/receipt.pdf`} target="_blank" rel="noopener">reçu PDF</a></>}</li>)}</ul></>}</div></>);
+}
+
+function FeeSetting() {
+  const { toast } = useApp(); const { data, reload } = useLoad(() => api.get('/api/admin/settings')); const [v, setV] = useState(null);
+  if (!data) return null; const val = v ?? (data.service_request_fee / 1000);
+  const save = async e => { e.preventDefault(); try { await api.put('/api/admin/settings', { service_request_fee: toMilli(val) }); toast('Frais de demande enregistrés'); setV(null); reload(); } catch (er) { toast(er.message, 'bad'); } };
+  return <form className="card" onSubmit={save}><h3>Frais de demande de devis</h3><p className="muted">Montant payé par le client avant l'envoi de toute demande de devis, distinct du prix des travaux.</p>
+    <div className="row"><Field label="Montant en π (0 pour désactiver)"><input inputMode="decimal" value={val} onChange={e => setV(e.target.value)} /></Field><button className="btn">Enregistrer</button></div></form>;
 }
 
 export function ServicesAdmin() {
@@ -54,6 +62,7 @@ export function ServicesAdmin() {
     try { s.id ? await api.put(`/api/admin/services/${s.id}`, b) : await api.post('/api/admin/services', b); toast('Service enregistré'); setS(null); reload(); } catch (er) { setErr(er); }
   };
   return (<><H1 actions={<button className="btn" onClick={() => setS({ name: '', description: '', is_active: true })}>Nouveau service</button>}>Catalogue des services</H1>
+    <FeeSetting />
     {loading ? <Loading /> : <div className="table-wrap"><table className="t"><thead><tr><th>Service</th><th>Ordre</th><th>Actif</th><th></th></tr></thead><tbody>{data.services.map(x => <tr key={x.id}><td>{x.name}</td><td>{x.sort_order}</td><td>{x.is_active ? 'Oui' : 'Non'}</td><td><button className="link" onClick={() => setS({ ...x, from_price: x.from_price == null ? '' : x.from_price / 1000 })}>Modifier</button></td></tr>)}</tbody></table></div>}
     {s && <form className="card" onSubmit={save}><h3>{s.id ? 'Modifier le service' : 'Nouveau service'}</h3><ErrorBox error={err} />
       <div className="form-grid"><Field label="Nom"><input required value={s.name} onChange={e => setS({ ...s, name: e.target.value })} /></Field>

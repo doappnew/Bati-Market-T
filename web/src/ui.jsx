@@ -5,7 +5,10 @@ import { api } from './api';
 
 export const fcfa = n => n == null ? '—' : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 }).format(Number(n) / 1000).replace(/[\u202f\u00a0]/g, ' ') + ' π';
 export const pi = fcfa;
-export const SERVICE_STATUS = { requested: ['Demande envoyée', 'warn'], quoted: ['Devis reçu', 'info'], paid: ['Payé', 'ok'], scheduled: ['Planifié', 'ok'], in_progress: ['En cours', 'info'], completed: ['Terminé', 'ok'], cancelled: ['Annulé', 'muted'], declined: ['Refusé', 'muted'] };
+export const piParts = n => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 }).format(Number(n) / 1000).replace(/[\u202f\u00a0]/g, ' ');
+export const PiPrice = ({ v, className = '' }) => v == null ? <span>—</span> : <span className={`piprice ${className}`}><b>{piParts(v)}</b><i aria-label="Pi">π</i></span>;
+export const Icon = ({ d, size = 22, sw = 1.8 }) => <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{[].concat(d).map((x, i) => <path key={i} d={x} />)}</svg>;
+export const SERVICE_STATUS = { awaiting_fee: ['Frais à payer', 'warn'], requested: ['Demande envoyée', 'warn'], quoted: ['Devis reçu', 'info'], paid: ['Payé', 'ok'], scheduled: ['Planifié', 'ok'], in_progress: ['En cours', 'info'], completed: ['Terminé', 'ok'], cancelled: ['Annulé', 'muted'], declined: ['Refusé', 'muted'] };
 export const dateFr = d => d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 export const dateTimeFr = d => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
 export const UNIT = { piece: 'pièce', sac: 'sac', kg: 'kg', tonne: 'tonne', metre: 'm', m2: 'm²', m3: 'm³', rouleau: 'rouleau', carton: 'carton', paquet: 'paquet', lot: 'lot' };
@@ -63,11 +66,11 @@ export function ProductCard({ p }) {
       <div className="pbody">
         <small className="pbrand">{p.brand_name || p.category_name}</small>
         <h3>{p.name}</h3>
-        <div className="pprice"><strong>{fcfa(p.price)}</strong><span>/ {UNIT[p.unit]}</span>{disc > 0 && <s>{fcfa(p.old_price)}</s>}</div>
-        {p.pro_price != null && <div className="pro-line">Prix pro : <b>{fcfa(p.pro_price)}</b></div>}
-        {p.wholesale_price != null && <div className="ws-line">Dès {p.wholesale_min_qty} : {fcfa(p.wholesale_price)}</div>}
-        {p.quote_only ? <span className="btn small ghost">Demander un devis</span>
-          : <button className="btn small" onClick={add} disabled={busy || !p.in_stock}>{p.in_stock ? 'Ajouter au panier' : 'Indisponible'}</button>}
+        <div className="pfoot">
+          <div className="pprice"><PiPrice v={p.price} /><span>/ {UNIT[p.unit]}</span>{disc > 0 && <s>{fcfa(p.old_price)}</s>}</div>
+          {p.quote_only ? <span className="addbtn quote">Devis</span>
+            : <button className="addbtn" onClick={add} disabled={busy || !p.in_stock} aria-label={`Ajouter ${p.name} au panier`}><Icon d={['M12 5v14', 'M5 12h14']} size={20} sw={2.4} /></button>}
+        </div>
       </div>
     </Link>
   );

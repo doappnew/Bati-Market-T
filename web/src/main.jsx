@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppProvider } from './store';
 import Layout from './Layout';
+import Splash from './Splash';
 import Home from './pages/Home';
 import Catalog from './pages/Catalog';
 import Product from './pages/Product';
@@ -16,6 +17,7 @@ import Track from './pages/Track';
 import Account from './pages/Account';
 import { Loading } from './ui';
 import './styles.css';
+import './theme.css';
 
 const Admin = lazy(() => import('./pages/Admin'));
 
@@ -23,6 +25,7 @@ createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
       <AppProvider>
+        <Splash />
         <Routes>
           <Route path="/admin/*" element={<Suspense fallback={<Loading />}><Admin /></Suspense>} />
           <Route element={<Layout />}>

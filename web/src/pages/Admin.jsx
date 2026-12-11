@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { api, qs, fileToBase64 } from '../api';
 import { useApp } from '../store';
+import Accounting, { Exports } from './AdminAccounting';
 import { ServicesAdmin, ServiceRequestsAdmin, ServiceRequestAdmin } from './AdminServices';
 import { useLoad, Loading, ErrorBox, Empty, Field, Badge, Logo, ORDER_STATUS, QUOTE_STATUS, PAY_STATUS, fcfa, dateFr, dateTimeFr, UNIT, UNITS } from '../ui';
 
@@ -239,13 +240,13 @@ export default function Admin() {
     <div className="admin">
       <aside className="admin-side"><Link to="/admin"><Logo light /></Link>
         {driver ? <Item to="/admin/livraisons">Mes livraisons</Item> : <>
-          <Item to="/admin" end>Tableau de bord</Item><h5>Services</h5><Item to="/admin/demandes">Demandes et devis</Item><Item to="/admin/services">Catalogue des services</Item><h5>Vente</h5><Item to="/admin/commandes">Commandes</Item><Item to="/admin/devis">Devis</Item><Item to="/admin/paiements">Paiements</Item><Item to="/admin/livraisons">Livraisons</Item>
+          <Item to="/admin" end>Tableau de bord</Item><h5>Pilotage</h5><Item to="/admin/comptabilite">Comptabilité</Item><Item to="/admin/exports">Exports de données</Item><h5>Services</h5><Item to="/admin/demandes">Demandes et devis</Item><Item to="/admin/services">Catalogue des services</Item><h5>Vente</h5><Item to="/admin/commandes">Commandes</Item><Item to="/admin/devis">Devis</Item><Item to="/admin/paiements">Paiements</Item><Item to="/admin/livraisons">Livraisons</Item>
           <h5>Catalogue</h5><Item to="/admin/produits">Produits</Item><Item to="/admin/categories">Catégories et marques</Item><Item to="/admin/stocks">Stocks</Item><Item to="/admin/fournisseurs">Fournisseurs</Item><Item to="/admin/promotions">Promotions</Item>
           <h5>Clients</h5><Item to="/admin/clients">Clients et utilisateurs</Item><Item to="/admin/reclamations">Réclamations</Item>{admin && <><h5>Sécurité</h5><Item to="/admin/journal">Journal d'audit</Item></>}</>}
         <h5>Boutique</h5><Link to="/">Voir le site</Link></aside>
       <main className="admin-main"><Routes>
         <Route index element={driver ? <Navigate to="livraisons" replace /> : <Dashboard />} /><Route path="livraisons" element={<Deliveries />} />
-        {!driver && <><Route path="demandes" element={<ServiceRequestsAdmin />} /><Route path="demandes/:id" element={<ServiceRequestAdmin />} /><Route path="services" element={<ServicesAdmin />} /><Route path="commandes" element={<Orders />} /><Route path="commandes/:id" element={<OrderAdmin />} /><Route path="devis" element={<Quotes />} /><Route path="devis/:id" element={<QuoteAdmin />} /><Route path="paiements" element={<Payments />} />
+        {!driver && <><Route path="comptabilite" element={<Accounting />} /><Route path="exports" element={<Exports />} /><Route path="demandes" element={<ServiceRequestsAdmin />} /><Route path="demandes/:id" element={<ServiceRequestAdmin />} /><Route path="services" element={<ServicesAdmin />} /><Route path="commandes" element={<Orders />} /><Route path="commandes/:id" element={<OrderAdmin />} /><Route path="devis" element={<Quotes />} /><Route path="devis/:id" element={<QuoteAdmin />} /><Route path="paiements" element={<Payments />} />
           <Route path="produits" element={<Products />} /><Route path="categories" element={<Categories />} /><Route path="stocks" element={<Stock />} /><Route path="fournisseurs" element={<Suppliers />} /><Route path="promotions" element={<Promotions />} />
           <Route path="clients" element={<Customers />} /><Route path="reclamations" element={<Complaints />} />{admin && <Route path="journal" element={<Audit />} />}</>}
         <Route path="*" element={<Navigate to="/admin" replace />} /></Routes></main>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { useLoad, Loading, ErrorBox, ProductCard } from '../ui';
+import { useLoad, Loading, ErrorBox, ProductCard, Icon } from '../ui';
 
 const SLIDES = [
   { img: '/img/produits/ciment.jpg', title: 'Ciment et gros œuvre', text: 'Ciment, fer à béton, agglos : livrés sur votre chantier.', to: '/produits' },
@@ -38,24 +38,31 @@ const Row = ({ title, to, items }) => !items || !items.length ? null : (
     <div className="hscroll">{items.slice(0, 10).map(p => <div className="hitem" key={p.id}><ProductCard p={p} /></div>)}</div></section>
 );
 
+const TRUST = [['Paiement en π', 'M4 12l5 5L20 6'], ['Livraison Côte d\'Ivoire', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a1.500 1.500 0 100-3 1.500 1.500 0 000 3zM17 19a1.500 1.500 0 100-3 1.500 1.500 0 000 3z'], ['Devis sur mesure', 'M7 3h10v18l-2-1.500L13 21l-1-1.500L11 21l-2-1.500L7 21zM10 8h4M10 12h4']];
+
 export default function Home() {
   const { data, loading, error } = useLoad(() => api.get('/api/home'));
   const svc = useLoad(() => api.get('/api/services'));
   return (<>
-    <div className="brand"><img src="/logo.png" alt="BATI MARKET — Tout pour construire. Au même endroit." width="800" height="551" /></div>
+    <section className="hero-m">
+      <div className="hero-card">
+        <img src="/logo.png" alt="BATI MARKET — Tout pour construire. Au même endroit." width="800" height="551" />
+        <div className="hero-cta"><Link to="/produits" className="btn">Ouvrir la boutique</Link><Link to="/services" className="btn ghost">Demander un devis</Link></div>
+      </div>
+      <ul className="trust">{TRUST.map(([l, d]) => <li key={l}><Icon d={d} size={18} />{l}</li>)}</ul>
+    </section>
     <Carousel />
-    <div className="quick">
-      <Link to="/produits"><img src="/img/produits/quincaillerie.jpg" alt="" />Boutique</Link>
-      <Link to="/services"><img src="/img/produits/briques-parpaings.jpg" alt="" />Services</Link>
-      <Link to="/commandes"><img src="/img/produits/brouette.jpg" alt="" />Suivi</Link>
-    </div>
+    {data && data.categories && data.categories.length > 0 && <nav className="chips" aria-label="Rayons">{data.categories.map(c => <Link key={c.id} to={`/categorie/${c.slug}`}>{c.name}</Link>)}</nav>}
     {loading ? <Loading /> : error ? <ErrorBox error={error} /> : <>
       <Row title="Produits populaires" to="/produits?featured=1" items={data.popular} />
-      <Row title="Nouveautés" to="/produits?sort=newest" items={data.new_arrivals} />
       <Row title="Offres du jour" to="/produits?promo=1" items={data.promo_products} />
+      <Row title="Nouveautés" to="/produits?sort=newest" items={data.new_arrivals} />
     </>}
     {svc.data && svc.data.services.length > 0 && <section className="block"><div className="section-head"><h2>Services de construction</h2><Link to="/services" className="more">Tout voir</Link></div>
       <div className="hscroll">{svc.data.services.slice(0, 8).map(s => <Link to={`/services/nouveau?service=${s.id}`} className="scard" key={s.id}><img src={s.image_url} alt="" loading="lazy" /><b>{s.name}</b><small>Demander un devis</small></Link>)}</div></section>}
-    <p className="foot-note">Paiements en π (Pi Network). Livraison en Côte d'Ivoire.</p>
+    <section className="how"><h2>Comment ça marche</h2>
+      <ol><li><b>Choisissez</b><span>Produits au panier, ou un service avec sa demande de devis.</span></li>
+        <li><b>Payez en π</b><span>Paiement sécurisé dans Pi Browser, confirmé par nos serveurs.</span></li>
+        <li><b>Recevez</b><span>Livraison suivie, ou intervention planifiée à la date convenue.</span></li></ol></section>
   </>);
 }

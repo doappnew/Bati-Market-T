@@ -19,6 +19,7 @@ export function ServicesList() {
 export function ServiceRequestForm() {
   const { user, toast } = useApp(); const nav = useNavigate(); const [sp] = useSearchParams();
   const { data } = useLoad(() => api.get('/api/services'));
+  const feeQ = useLoad(() => api.get('/api/service-fee'));
   const [f, setF] = useState({ service_id: sp.get('service') || '', title: '', description: '', city: '', address: '', phone: user && user.phone || '', desired_date: '' });
   const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
   const up = k => e => setF({ ...f, [k]: e.target.value });
@@ -26,7 +27,7 @@ export function ServiceRequestForm() {
   if (!user) return <div className="pad"><Empty title="Connectez-vous pour demander un devis" action={<button className="btn" onClick={() => needLogin(nav, '/services/nouveau' + location.search)}>Se connecter</button>}>Votre demande et votre devis restent dans votre espace Commandes.</Empty></div>;
   const submit = async e => {
     e.preventDefault(); setBusy(true); setErr(null);
-    try { const r = await api.post('/api/service-requests', { ...f, service_id: Number(f.service_id), desired_date: f.desired_date || undefined }); toast('Demande envoyée. Vous serez notifié dès que le devis est prêt.'); nav(`/services/demandes/${r.request.id}`); }
+    try { const r = await api.post('/api/service-requests', { ...f, service_id: Number(f.service_id), desired_date: f.desired_date || undefined }); toast('Demande enregistrée : réglez les frais pour la transmettre'); nav(`/services/demandes/${r.request.id}`); }
     catch (er) { setErr(er); } finally { setBusy(false); }
   };
   return (<form className="pad card-form" onSubmit={submit}><h1>Demande de devis</h1><ErrorBox error={err} />
@@ -37,8 +38,12 @@ export function ServiceRequestForm() {
     <Field label="Adresse du chantier"><input required value={f.address} onChange={up('address')} placeholder="Quartier, rue, point de repère" /></Field>
     <Field label="Téléphone"><input required type="tel" value={f.phone} onChange={up('phone')} placeholder="+225 07 00 00 00 00" /></Field>
     <Field label="Date souhaitée (facultatif)"><input type="date" value={f.desired_date} min={new Date().toISOString().slice(0, 10)} onChange={up('desired_date')} /></Field>
-    <button className="btn block" disabled={busy}>{busy ? 'Envoi…' : 'Envoyer la demande'}</button></form>);
+    {feeQ.data && feeQ.data.fee > 0 && <div className="notice"><b>Frais de demande : {fcfa(feeQ.data.fee)}</b><p>Ces frais, à régler en π à l'étape suivante, permettent de transmettre votre demande à notre équipe. Ils sont distincts du prix des travaux, qui sera indiqué dans votre devis.</p></div>}
+    <button className="btn block" disabled={busy}>{busy ? 'Enregistrement…' : feeQ.data && feeQ.data.fee > 0 ? 'Continuer vers le paiement des frais' : 'Envoyer la demande'}</button></form>);
 }
+
+const PURPOSE = { request_fee: 'Frais de demande', full: 'Paiement du devis' };
+const openPdf = url => window.open(url, '_blank', 'noopener');
 
 export function ServiceRequestDetail() {
   const { id } = useParams(); const { toast, refresh } = useApp();
@@ -50,17 +55,29 @@ export function ServiceRequestDetail() {
     try { const t = await api.post(`/api/pi/service-requests/${r.id}/intent`); await payWithPi(t); toast('Paiement confirmé'); reload(); refresh(); }
     catch (e) { toast(e.message, 'bad'); } finally { setBusy(false); }
   };
-  const cancel = async () => { try { await api.post(`/api/service-requests/${r.id}/cancel`); toast('Demande annulée'); reload(); } catch (e) { toast(e.message, 'bad'); } };
+  const act = async (path, ok) => { try { await api.post(`/api/service-requests/${r.id}/${path}`); toast(ok); reload(); } catch (e) { toast(e.message, 'bad'); } };
+  const paid = (r.payments || []).filter(p => p.status === 'succeeded');
   return (<div className="pad"><div className="row"><h1 style={{ margin: 0 }}>{r.number}</h1><Badge map={SERVICE_STATUS} k={r.status} /></div>
     <p><b>{r.service_name}</b> — {r.title}</p><p className="muted">{r.description}<br />{r.address}, {r.city} · {r.phone}</p>
+    <ol className="steps" aria-label="Étapes">{[['Frais', ['awaiting_fee']], ['Devis', ['requested']], ['Décision', ['quoted']], ['Planification', ['paid', 'scheduled']], ['Travaux', ['in_progress', 'completed']]].map(([l, st]) => <li key={l} className={st.includes(r.status) ? 'on' : ''}>{l}</li>)}</ol>
+    {r.status === 'awaiting_fee' && <div className="card quote"><h3>Frais de demande</h3><div className="big">{fcfa(r.request_fee)}</div>
+      <p>Réglez ces frais pour transmettre votre demande à notre équipe. Le prix des travaux vous sera communiqué dans le devis.</p>
+      <button className="btn block" disabled={busy} onClick={pay}>{busy ? 'Paiement en cours…' : `Payer ${fcfa(r.request_fee)} avec Pi`}</button>
+      <button className="btn ghost block" style={{ marginTop: 8 }} onClick={() => act('cancel', 'Demande annulée')}>Annuler la demande</button></div>}
+    {r.status === 'requested' && <div className="alert info">Demande transmise. Notre équipe prépare votre devis ; vous serez notifié dès qu'il est prêt.</div>}
     {r.status === 'quoted' && <div className="card quote"><h3>Votre devis</h3><div className="big">{fcfa(r.quote_amount)}</div><p style={{ whiteSpace: 'pre-wrap' }}>{r.quote_details}</p>
       {r.quote_valid_until && <p className="muted">Valable jusqu'au {dateFr(r.quote_valid_until)}</p>}
-      <button className="btn block" disabled={busy} onClick={pay}>{busy ? 'Paiement en cours…' : `Payer ${fcfa(r.quote_amount)} avec Pi`}</button>
-      <p className="muted small">Le paiement s'ouvre dans Pi Browser. Votre demande passe en « Payé » uniquement après confirmation par le serveur.</p></div>}
-    {['paid', 'scheduled', 'in_progress', 'completed'].includes(r.status) && <div className="card"><h3>Paiement</h3><p>{fcfa(r.amount_paid)} reçus{r.paid_at ? ` le ${dateTimeFr(r.paid_at)}` : ''}.</p></div>}
+      <button className="btn ghost block" style={{ marginBottom: 8 }} onClick={() => openPdf(`/api/service-requests/${r.id}/quote.pdf`)}>Télécharger le devis (PDF)</button>
+      <button className="btn block" disabled={busy} onClick={pay}>{busy ? 'Paiement en cours…' : `Accepter et payer ${fcfa(r.quote_amount)} avec Pi`}</button>
+      <button className="btn danger block" style={{ marginTop: 8 }} onClick={() => { if (confirm('Refuser ce devis ? Les frais de demande ne sont pas remboursés.')) act('decline', 'Devis refusé'); }}>Refuser le devis</button>
+      <p className="muted small">Le paiement s'ouvre dans Pi Browser. La demande passe en « Payé » uniquement après confirmation par le serveur.</p></div>}
+    {r.status === 'declined' && <div className="alert warn">Devis refusé. Vous pouvez déposer une nouvelle demande à tout moment.</div>}
+    {['paid', 'scheduled', 'in_progress', 'completed'].includes(r.status) && r.quote_amount > 0 && <button className="btn ghost block" style={{ marginBottom: 12 }} onClick={() => openPdf(`/api/service-requests/${r.id}/quote.pdf`)}>Devis (PDF)</button>}
     {r.status === 'paid' && <div className="alert info">Paiement reçu. L'équipe planifie votre intervention ; vous serez notifié de la date.</div>}
     {r.scheduled_for && <div className="card"><h3>Intervention planifiée</h3><p><b>{new Date(r.scheduled_for).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' })}</b></p>{r.schedule_note && <p>{r.schedule_note}</p>}</div>}
+    {paid.length > 0 && <div className="card"><h3>Paiements et reçus</h3>{paid.map(p => <div className="oline" key={p.reference} style={{ marginBottom: 6 }}><div><b>{PURPOSE[p.purpose] || 'Paiement'}</b><small>{dateTimeFr(p.confirmed_at)}</small></div>
+      <div className="right"><b>{fcfa(p.amount)}</b><button className="link" onClick={() => openPdf(`/api/payments/${p.reference}/receipt.pdf`)}>Reçu PDF</button></div></div>)}</div>}
     <div className="card"><h3>Suivi</h3><ol className="timeline">{data.request.events.map((e, i) => <li key={i}><b>{SERVICE_STATUS[e.status] ? SERVICE_STATUS[e.status][0] : e.status}</b><small>{dateTimeFr(e.created_at)}</small>{e.note && <p>{e.note}</p>}</li>)}</ol></div>
-    {['requested', 'quoted'].includes(r.status) && <button className="btn ghost block" onClick={cancel}>Annuler la demande</button>}
+    {r.status === 'requested' && <button className="btn ghost block" onClick={() => act('cancel', 'Demande annulée')}>Annuler la demande</button>}
   </div>);
 }
