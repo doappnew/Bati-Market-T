@@ -202,3 +202,6 @@ table.t { width: 100%; border-collapse: collapse; font-size: .93rem; } .t th { t
 .menu { display: grid; margin: 14px 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; } .menu a { padding: 14px; text-decoration: none; color: var(--text); font-weight: 600; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; } .menu a:last-child { border-bottom: 0; }
 .app .wrap { padding: 0 14px; } .app .section { padding: 14px 0; } .app .two { display: block; } .app .sidemenu { display: flex; overflow-x: auto; gap: 8px; margin-bottom: 12px; } .app .sidemenu a { white-space: nowrap; }
 .app .grid { grid-template-columns: repeat(2, 1fr); gap: 10px; } .app h1 { font-size: 2rem; }
+
+.logo-ico { background: #fff; border-radius: 10px; padding: 3px; object-fit: contain; }
+.brand { background: #fff; padding: 10px 14px 6px; text-align: center; } .brand img { width: min(250px, 70%); height: auto; margin: 0 auto; }

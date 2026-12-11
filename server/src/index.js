@@ -9,7 +9,7 @@ const orders = require('./services/orders');
   // Premier démarrage : entrepôts, vendeur « plateforme » et compte administrateur (si ADMIN_EMAIL / ADMIN_PASSWORD sont définis)
   const { seedBase, seedAdmin } = require('../scripts/seed');
   await seedBase();
-  if (process.env.SEED_STARTER !== 'false') await require('../scripts/starter').seedStarter();
+  if (process.env.SEED_STARTER !== 'false') { const st = require('../scripts/starter'); await st.seedStarter(); await st.seedExtras(); }
   if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) await seedAdmin(process.env.ADMIN_EMAIL.toLowerCase(), process.env.ADMIN_PASSWORD);
   const app = createApp();
   const server = app.listen(config.port, () => console.log(`BATI MARKET API sur le port ${config.port} (${config.env})`));

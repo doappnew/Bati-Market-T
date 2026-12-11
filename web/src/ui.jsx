@@ -75,7 +75,7 @@ export function ProductCard({ p }) {
 
 export const Logo = ({ light }) => (
   <span className={`logo ${light ? 'light' : ''}`} aria-label="BATI MARKET">
-    <img src="/logo.svg" alt="" width="34" height="34" />
+    <img src="/icon-192.png" alt="" width="40" height="40" className="logo-ico" />
     <b>BATI<em>MARKET</em></b>
   </span>
 );

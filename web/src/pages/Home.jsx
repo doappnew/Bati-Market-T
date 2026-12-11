@@ -42,6 +42,7 @@ export default function Home() {
   const { data, loading, error } = useLoad(() => api.get('/api/home'));
   const svc = useLoad(() => api.get('/api/services'));
   return (<>
+    <div className="brand"><img src="/logo.png" alt="BATI MARKET — Tout pour construire. Au même endroit." width="800" height="551" /></div>
     <Carousel />
     <div className="quick">
       <Link to="/produits"><img src="/img/produits/quincaillerie.jpg" alt="" />Boutique</Link>
