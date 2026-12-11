@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { api, qs, fileToBase64 } from '../api';
 import { useApp } from '../store';
+import { ServicesAdmin, ServiceRequestsAdmin, ServiceRequestAdmin } from './AdminServices';
 import { useLoad, Loading, ErrorBox, Empty, Field, Badge, Logo, ORDER_STATUS, QUOTE_STATUS, PAY_STATUS, fcfa, dateFr, dateTimeFr, UNIT, UNITS } from '../ui';
 
 const Modal = ({ title, onClose, children }) => (
@@ -54,7 +55,7 @@ function ProductForm({ id, onClose, onSaved }) {
         <Field label="Marque"><select value={f.brand_id} onChange={up('brand_id')}><option value="">Aucune</option>{brands.data && brands.data.brands.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
         <Field label="Fournisseur"><select value={f.supplier_id} onChange={up('supplier_id')}><option value="">Aucun</option>{sups.data && sups.data.suppliers.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
         <Field label="Unité de vente"><select value={f.unit} onChange={up('unit')}>{UNITS.map(u => <option key={u} value={u}>{UNIT[u]}</option>)}</select></Field>
-        <Field label="Prix de vente (FCFA)"><input required inputMode="numeric" value={f.price} onChange={up('price')} /></Field><Field label="Ancien prix barré (promotion)"><input inputMode="numeric" value={f.old_price} onChange={up('old_price')} /></Field>
+        <Field label="Prix de vente (milli-π : 1000 = 1 π)"><input required inputMode="numeric" value={f.price} onChange={up('price')} /></Field><Field label="Ancien prix barré (promotion)"><input inputMode="numeric" value={f.old_price} onChange={up('old_price')} /></Field>
         <Field label="Prix professionnel"><input inputMode="numeric" value={f.pro_price} onChange={up('pro_price')} /></Field><Field label="Prix de gros"><input inputMode="numeric" value={f.wholesale_price} onChange={up('wholesale_price')} /></Field>
         <Field label="Quantité min. pour le prix de gros"><input inputMode="numeric" value={f.wholesale_min_qty} onChange={up('wholesale_min_qty')} /></Field><Field label="Quantité minimale de commande"><input inputMode="numeric" value={f.min_qty} onChange={up('min_qty')} /></Field>
         <Field label="Seuil d'alerte de stock"><input inputMode="numeric" value={f.low_stock_threshold} onChange={up('low_stock_threshold')} /></Field><Field label="Poids unitaire (kg)"><input inputMode="decimal" value={f.weight_kg} onChange={up('weight_kg')} /></Field>
@@ -238,13 +239,13 @@ export default function Admin() {
     <div className="admin">
       <aside className="admin-side"><Link to="/admin"><Logo light /></Link>
         {driver ? <Item to="/admin/livraisons">Mes livraisons</Item> : <>
-          <Item to="/admin" end>Tableau de bord</Item><h5>Vente</h5><Item to="/admin/commandes">Commandes</Item><Item to="/admin/devis">Devis</Item><Item to="/admin/paiements">Paiements</Item><Item to="/admin/livraisons">Livraisons</Item>
+          <Item to="/admin" end>Tableau de bord</Item><h5>Services</h5><Item to="/admin/demandes">Demandes et devis</Item><Item to="/admin/services">Catalogue des services</Item><h5>Vente</h5><Item to="/admin/commandes">Commandes</Item><Item to="/admin/devis">Devis</Item><Item to="/admin/paiements">Paiements</Item><Item to="/admin/livraisons">Livraisons</Item>
           <h5>Catalogue</h5><Item to="/admin/produits">Produits</Item><Item to="/admin/categories">Catégories et marques</Item><Item to="/admin/stocks">Stocks</Item><Item to="/admin/fournisseurs">Fournisseurs</Item><Item to="/admin/promotions">Promotions</Item>
           <h5>Clients</h5><Item to="/admin/clients">Clients et utilisateurs</Item><Item to="/admin/reclamations">Réclamations</Item>{admin && <><h5>Sécurité</h5><Item to="/admin/journal">Journal d'audit</Item></>}</>}
         <h5>Boutique</h5><Link to="/">Voir le site</Link></aside>
       <main className="admin-main"><Routes>
         <Route index element={driver ? <Navigate to="livraisons" replace /> : <Dashboard />} /><Route path="livraisons" element={<Deliveries />} />
-        {!driver && <><Route path="commandes" element={<Orders />} /><Route path="commandes/:id" element={<OrderAdmin />} /><Route path="devis" element={<Quotes />} /><Route path="devis/:id" element={<QuoteAdmin />} /><Route path="paiements" element={<Payments />} />
+        {!driver && <><Route path="demandes" element={<ServiceRequestsAdmin />} /><Route path="demandes/:id" element={<ServiceRequestAdmin />} /><Route path="services" element={<ServicesAdmin />} /><Route path="commandes" element={<Orders />} /><Route path="commandes/:id" element={<OrderAdmin />} /><Route path="devis" element={<Quotes />} /><Route path="devis/:id" element={<QuoteAdmin />} /><Route path="paiements" element={<Payments />} />
           <Route path="produits" element={<Products />} /><Route path="categories" element={<Categories />} /><Route path="stocks" element={<Stock />} /><Route path="fournisseurs" element={<Suppliers />} /><Route path="promotions" element={<Promotions />} />
           <Route path="clients" element={<Customers />} /><Route path="reclamations" element={<Complaints />} />{admin && <Route path="journal" element={<Audit />} />}</>}
         <Route path="*" element={<Navigate to="/admin" replace />} /></Routes></main>

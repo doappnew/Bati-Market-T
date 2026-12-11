@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Route, Routes, useNavigate, useParams, useSearchParams, Navigate } from 'react-router-dom';
 import { api } from '../api';
 import { useApp } from '../store';
+import { payWithPi } from '../pi';
 import { useLoad, Loading, ErrorBox, Empty, Field, Badge, ORDER_STATUS, QUOTE_STATUS, PAY_STATUS, fcfa, dateFr, dateTimeFr, UNIT } from '../ui';
 
 export function AddressForm({ initial, onSaved, onCancel }) {
@@ -23,7 +24,7 @@ export function AddressForm({ initial, onSaved, onCancel }) {
         <Field label="Nom de l'adresse"><input required value={f.label} onChange={up('label')} /></Field>
         <Field label="Type"><select value={f.kind} onChange={up('kind')}><option value="home">Domicile</option><option value="site">Chantier</option></select></Field>
         <Field label="Personne à contacter"><input required value={f.recipient} onChange={up('recipient')} /></Field>
-        <Field label="Téléphone"><input required type="tel" value={f.phone} onChange={up('phone')} placeholder="+229 97 00 00 00" /></Field>
+        <Field label="Téléphone"><input required type="tel" value={f.phone} onChange={up('phone')} placeholder="+225 07 00 00 00 00" /></Field>
         <Field label="Zone de livraison"><select required value={f.zone_id} onChange={e => { const z = zones.data.zones.find(z => z.id === Number(e.target.value)); setF({ ...f, zone_id: e.target.value, city: z ? z.city : f.city }); }}>
           <option value="">Choisir…</option>{zones.data && zones.data.zones.map(z => <option key={z.id} value={z.id}>{z.name}</option>)}</select></Field>
         <Field label="Ville"><input required value={f.city} onChange={up('city')} /></Field>
@@ -62,6 +63,11 @@ function PayPanel({ order, onDone }) {
   const nextAmount = order.payment_plan === 'deposit' && order.amount_paid === 0 ? Math.ceil(order.total * order.deposit_pct / 100) : remaining;
   const pay = async (provider, method) => {
     setBusy(true);
+    if (provider === 'pi') {
+      try { const t = await api.post(`/api/pi/orders/${order.id}/intent`); await payWithPi(t); toast('Paiement confirmé'); onDone(); }
+      catch (e) { toast(e.message, 'bad'); } finally { setBusy(false); }
+      return;
+    }
     try { const r = await api.post('/api/payments/initiate', { order_id: order.id, provider, method }); if (r.checkoutUrl.startsWith('http')) window.location.href = r.checkoutUrl; else onDone(); }
     catch (e) { toast(e.message, 'bad'); } finally { setBusy(false); }
   };
@@ -72,7 +78,7 @@ function PayPanel({ order, onDone }) {
       {order.payment_plan === 'deposit' && <p className="muted">{order.amount_paid === 0 ? `Acompte de ${order.deposit_pct} %. Le solde (${fcfa(order.total - nextAmount)}) est à régler avant l'expédition.` : 'Solde de votre commande.'}</p>}
       {list.length ? <div className="row">{list.map(p => <button key={p.name} className="btn" disabled={busy} onClick={() => pay(p.name)}>{p.label}</button>)}</div>
         : <div className="alert info">Le paiement en ligne n'est pas encore activé sur la plateforme. Votre commande est conservée et le stock réservé 24 h. Contactez-nous pour régler par Mobile Money, virement ou espèces : notre équipe enregistrera votre paiement.</div>}
-      {list.length > 0 && <p className="muted" style={{ fontSize: '.85rem' }}>Vous serez redirigé vers la page sécurisée du prestataire. Votre commande n'est marquée payée qu'après confirmation serveur.</p>}
+      {list.length > 0 && <p className="muted" style={{ fontSize: '.85rem' }}>Le paiement en π s'ouvre dans Pi Browser. Votre commande n'est marquée payée qu'après confirmation serveur.</p>}
     </div>
   );
 }

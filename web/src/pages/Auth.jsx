@@ -6,13 +6,13 @@ import { Field, ErrorBox } from '../ui';
 
 function useAfter() { const loc = useLocation(); const nav = useNavigate(); return u => nav((loc.state && loc.state.from) || (['admin', 'manager', 'driver'].includes(u.role) ? '/admin' : '/'), { replace: true }); }
 
-export function Login() {
+export function Login({ embedded } = {}) {
   const { refresh, toast } = useApp(); const after = useAfter();
   const [f, setF] = useState({ email: '', password: '' }); const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
   const submit = async e => { e.preventDefault(); setBusy(true); setErr(null); try { const r = await api.post('/api/auth/login', f); await refresh(); toast(`Bienvenue ${r.user.full_name.split(' ')[0]}`); after(r.user); } catch (er) { setErr(er); } finally { setBusy(false); } };
   return (
-    <div className="wrap"><form className="auth card" onSubmit={submit}>
-      <h1 style={{ fontSize: '2.4rem' }}>Connexion</h1><ErrorBox error={err} />
+    <div className={embedded ? '' : 'wrap'}><form className="auth card" onSubmit={submit}>
+      {!embedded && <h1 style={{ fontSize: '2.4rem' }}>Connexion</h1>}<ErrorBox error={err} />
       <Field label="Adresse e-mail"><input type="email" autoComplete="email" required value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></Field>
       <Field label="Mot de passe"><input type="password" autoComplete="current-password" required value={f.password} onChange={e => setF({ ...f, password: e.target.value })} /></Field>
       <button className="btn block" disabled={busy}>{busy ? 'Connexion…' : 'Se connecter'}</button>

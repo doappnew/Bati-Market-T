@@ -17,7 +17,7 @@ function SearchBox() {
   return (
     <form className="search" role="search" onSubmit={go} ref={box}>
       <label className="sr" htmlFor="q">Rechercher un produit</label>
-      <input id="q" value={q} onChange={e => setQ(e.target.value)} placeholder="Ciment, fer à béton, perceuse, référence…" autoComplete="off" />
+      <input id="q" value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un produit" autoComplete="off" />
       <button aria-label="Lancer la recherche">⌕</button>
       {s && (
         <div className="suggest">
@@ -34,43 +34,35 @@ function SearchBox() {
   );
 }
 
+const Icon = ({ d }) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
+const TABS = [
+  ['/', 'Accueil', 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10'],
+  ['/produits', 'Boutique', 'M4 7h16l-1.500 12H5.500zM9 7a3 3 0 016 0'],
+  ['/services', 'Services', 'M14.500 6.500a4 4 0 00-5 5L3 18l3 3 6.500-6.500a4 4 0 005-5l-2.500 2.500-2-2z'],
+  ['/commandes', 'Commandes', 'M7 3h10v18l-2-1.500L13 21l-1-1.500L11 21l-2-1.500L7 21zM10 8h4M10 12h4'],
+  ['/profil', 'Profil', 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0'],
+];
+
 export default function Layout() {
-  const { user, cartCount, unread, setUser, refresh, toast } = useApp();
-  const { data } = useLoad(() => api.get('/api/categories'));
-  const loc = useLocation(); const nav = useNavigate();
+  const { cartCount, unread } = useApp();
+  const loc = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
-  const logout = async () => { await api.post('/api/auth/logout'); setUser(null); await refresh(); toast('Vous êtes déconnecté'); nav('/'); };
-  const staff = user && ['admin', 'manager', 'driver'].includes(user.role);
+  const active = p => p === '/' ? loc.pathname === '/' : loc.pathname === p || loc.pathname.startsWith(p + '/')
+    || (p === '/produits' && /^\/(categorie|produit|panier)/.test(loc.pathname))
+    || (p === '/commandes' && /^\/(compte\/commandes|suivi)/.test(loc.pathname))
+    || (p === '/profil' && /^\/compte(?!\/commandes)/.test(loc.pathname));
   return (
-    <div className="shell">
-      <div className="topbar"><div className="wrap"><span>Livraison sur chantier à Cotonou, Calavi, Porto-Novo et dans tout le Bénin</span><span className="hide-m">Paiement Mobile Money et cartes bancaires · <Link to="/suivi">Suivre une livraison</Link></span></div></div>
-      <header className="header"><div className="wrap">
-        <Link to="/" aria-label="BATI MARKET, accueil"><Logo /></Link>
-        <SearchBox />
-        <nav className="hnav" aria-label="Compte et panier">
-          <Link to="/devis">Devis</Link>
-          {user ? (<>
-            {staff && <Link to="/admin">Administration</Link>}
-            <Link to="/compte">Mon compte{unread > 0 && <span className="count">{unread}</span>}</Link>
-            <button className="hl" onClick={logout}>Quitter</button>
-          </>) : <Link to="/connexion">Connexion</Link>}
-          <Link to="/panier" aria-label={`Panier, ${cartCount} article(s)`}>Panier{cartCount > 0 && <span className="count">{cartCount}</span>}</Link>
-        </nav>
-      </div></header>
-      <div className="catnav"><div className="wrap">
-        <NavLink to="/produits" end>Tous les produits</NavLink>
-        {(data ? data.categories : []).map(c => <NavLink key={c.id} to={`/categorie/${c.slug}`}>{c.name}</NavLink>)}
-      </div></div>
+    <div className="app">
+      <header className="appbar">
+        <Link to="/" aria-label="BATI MARKET, accueil"><Logo light /></Link>
+        <Link to="/panier" className="cartbtn" aria-label={`Panier, ${cartCount} article(s)`}><Icon d="M3 4h2l2 12h11l2-8H6M9 20a1 1 0 100-2 1 1 0 000 2zM17 20a1 1 0 100-2 1 1 0 000 2z" />{cartCount > 0 && <span className="count">{cartCount}</span>}</Link>
+      </header>
+      <div className="searchrow"><SearchBox /></div>
       <main className="page"><Outlet /></main>
-      <footer className="footer"><div className="wrap">
-        <div className="cols">
-          <div><Logo light /><p style={{ color: '#cfd9ee', marginTop: 12 }}>Matériaux de construction, quincaillerie et outillage, livrés sur vos chantiers au Bénin.</p></div>
-          <div><h4>Acheter</h4><Link to="/produits">Catalogue</Link><Link to="/devis">Demander un devis</Link><Link to="/inscription?type=pro">Compte professionnel</Link><Link to="/suivi">Suivre une livraison</Link></div>
-          <div><h4>Mon espace</h4><Link to="/compte">Mes commandes</Link><Link to="/compte/devis">Mes devis</Link><Link to="/compte/adresses">Mes adresses</Link><Link to="/compte/reclamations">Réclamation</Link></div>
-          <div><h4>Contact</h4><span>Cotonou, Bénin</span><span style={{ display: 'block' }}>contact@batimarket.bj</span></div>
-        </div>
-        <div className="legal">© {new Date().getFullYear()} BATI MARKET. Prix en francs CFA (FCFA), taxes incluses.</div>
-      </div></footer>
+      <nav className="tabbar" aria-label="Navigation principale">
+        {TABS.map(([to, label, d]) => (
+          <Link key={to} to={to} className={active(to) ? 'on' : ''} aria-current={active(to) ? 'page' : undefined}><Icon d={d} /><span>{label}</span>{to === '/profil' && unread > 0 && <i className="dot" />}</Link>))}
+      </nav>
     </div>
   );
 }

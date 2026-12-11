@@ -32,7 +32,7 @@ export default function Catalog() {
               {(slug === c.slug || c.children.some(k => k.slug === slug)) && c.children.map(k => <Link key={k.id} to={`/categorie/${k.slug}`} className="sub" style={{ display: 'block', padding: '2px 0 2px 14px', fontSize: '.9rem', fontWeight: slug === k.slug ? 700 : 400 }} onClick={() => setOpen(false)}>{k.name}</Link>)}
             </div>))}
           </fieldset>
-          <fieldset><legend>Prix (FCFA)</legend>
+          <fieldset><legend>Prix (milli-π)</legend>
             <div className="row" style={{ flexWrap: 'nowrap' }}><input aria-label="Prix minimum" inputMode="numeric" placeholder="Min" defaultValue={f.min_price} onBlur={e => set({ min_price: e.target.value.replace(/\D/g, '') })} /><input aria-label="Prix maximum" inputMode="numeric" placeholder="Max" defaultValue={f.max_price} onBlur={e => set({ max_price: e.target.value.replace(/\D/g, '') })} /></div>
           </fieldset>
           <fieldset><legend>Disponibilité</legend><label className="chk"><input type="checkbox" checked={!!f.in_stock} onChange={e => set({ in_stock: e.target.checked ? '1' : '' })} /> En stock uniquement</label></fieldset>

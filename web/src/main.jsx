@@ -9,6 +9,9 @@ import Product from './pages/Product';
 import Cart from './pages/Cart';
 import { Login, Register } from './pages/Auth';
 import QuoteRequest from './pages/QuoteRequest';
+import { ServicesList, ServiceRequestForm, ServiceRequestDetail } from './pages/Services';
+import Orders from './pages/Orders';
+import Profile from './pages/Profile';
 import Track from './pages/Track';
 import Account from './pages/Account';
 import { Loading } from './ui';
@@ -31,6 +34,11 @@ createRoot(document.getElementById('root')).render(
             <Route path="connexion" element={<Login />} />
             <Route path="inscription" element={<Register />} />
             <Route path="devis" element={<QuoteRequest />} />
+            <Route path="services" element={<ServicesList />} />
+            <Route path="services/nouveau" element={<ServiceRequestForm />} />
+            <Route path="services/demandes/:id" element={<ServiceRequestDetail />} />
+            <Route path="commandes" element={<Orders />} />
+            <Route path="profil" element={<Profile />} />
             <Route path="suivi" element={<Track />} />
             <Route path="suivi/:code" element={<Track />} />
             <Route path="compte/*" element={<Account />} />

@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom';
 import { useApp } from './store';
 import { api } from './api';
 
-export const fcfa = n => n == null ? '—' : new Intl.NumberFormat('fr-FR').format(Math.round(n)).replace(/[  ]/g, ' ') + ' FCFA';
+export const fcfa = n => n == null ? '—' : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 }).format(Number(n) / 1000).replace(/[\u202f\u00a0]/g, ' ') + ' π';
+export const pi = fcfa;
+export const SERVICE_STATUS = { requested: ['Demande envoyée', 'warn'], quoted: ['Devis reçu', 'info'], paid: ['Payé', 'ok'], scheduled: ['Planifié', 'ok'], in_progress: ['En cours', 'info'], completed: ['Terminé', 'ok'], cancelled: ['Annulé', 'muted'], declined: ['Refusé', 'muted'] };
 export const dateFr = d => d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 export const dateTimeFr = d => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
 export const UNIT = { piece: 'pièce', sac: 'sac', kg: 'kg', tonne: 'tonne', metre: 'm', m2: 'm²', m3: 'm³', rouleau: 'rouleau', carton: 'carton', paquet: 'paquet', lot: 'lot' };
@@ -73,7 +75,7 @@ export function ProductCard({ p }) {
 
 export const Logo = ({ light }) => (
   <span className={`logo ${light ? 'light' : ''}`} aria-label="BATI MARKET">
-    <svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true"><rect width="40" height="40" rx="8" fill={light ? '#fff' : '#0B2A5B'} /><path d="M9 29V11h8c4 0 6 2 6 5 0 2-1 3.500-3 4 2.500.5 4 2 4 4.500 0 3.500-2.500 4.500-6.500 4.500zm6-11h2c1.500 0 2-.7 2-1.800s-.5-1.700-2-1.700h-2zm0 8h2.500c1.500 0 2.200-.7 2.200-2s-.7-2-2.200-2H15z" fill={light ? '#0B2A5B' : '#fff'} /><rect x="27" y="11" width="6" height="18" rx="1.500" fill="#F26A1B" /></svg>
+    <img src="/logo.svg" alt="" width="34" height="34" />
     <b>BATI<em>MARKET</em></b>
   </span>
 );

@@ -25,6 +25,10 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      - key: PI_API_KEY
+        sync: false
+      - key: PI_VALIDATION_KEY
+        sync: false
       - key: CINETPAY_API_KEY
         sync: false
       - key: CINETPAY_SITE_ID
