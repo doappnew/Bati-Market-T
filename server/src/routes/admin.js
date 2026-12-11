@@ -64,13 +64,90 @@ r.get('/reports/:kind.csv', P('stats'), L.wrap(async (req, res) => {
       FROM orders o JOIN users u ON u.id=o.user_id WHERE o.created_at::date BETWEEN $1 AND $2 ORDER BY o.id`, [f.from, f.to]);
     out = csv(rows, [['Commande', 'number'], ['Date', 'created_at'], ['Statut', 'status'], ['Paiement', 'payment_status'], ['Client', 'full_name'], ['Sous-total', 'subtotal'], ['Remise', 'discount'], ['Livraison', 'delivery_fee'], ['Total', 'total'], ['Payé', 'amount_paid'], ['Remboursé', 'amount_refunded']].map(([h, k]) => ({ h, v: r => r[k] instanceof Date ? r[k].toISOString() : r[k] })));
   } else if (req.params.kind === 'payments') {
-    const { rows } = await query(`SELECT p.reference,p.created_at,p.kind,p.purpose,p.provider,p.method,p.status,p.amount,o.number FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.created_at::date BETWEEN $1 AND $2 ORDER BY p.id`, [f.from, f.to]);
+    const { rows } = await query(`SELECT p.reference,p.created_at,p.kind,p.purpose,p.provider,p.method,p.status,p.amount,o.number FROM payments p LEFT JOIN orders o ON o.id=p.order_id WHERE p.created_at::date BETWEEN $1 AND $2 ORDER BY p.id`, [f.from, f.to]);
     out = csv(rows, [['Référence', 'reference'], ['Date', 'created_at'], ['Type', 'kind'], ['Nature', 'purpose'], ['Prestataire', 'provider'], ['Moyen', 'method'], ['Statut', 'status'], ['Montant', 'amount'], ['Commande', 'number']].map(([h, k]) => ({ h, v: r => r[k] instanceof Date ? r[k].toISOString() : r[k] })));
+  } else if (req.params.kind === 'services') {
+    const { rows } = await query(`SELECT sr.number,sr.created_at,sr.status,s.name AS service,u.full_name,sr.city,sr.request_fee,sr.fee_paid_at,sr.quote_amount,sr.amount_paid,sr.scheduled_for
+      FROM service_requests sr JOIN services s ON s.id=sr.service_id JOIN users u ON u.id=sr.user_id WHERE sr.created_at::date BETWEEN $1 AND $2 ORDER BY sr.id`, [f.from, f.to]);
+    const d = v => v instanceof Date ? v.toISOString() : v;
+    out = csv(rows, [['Demande', 'number'], ['Date', 'created_at'], ['Statut', 'status'], ['Service', 'service'], ['Client', 'full_name'], ['Ville', 'city'], ['Frais de demande (milli-π)', 'request_fee'], ['Frais payés le', 'fee_paid_at'], ['Devis (milli-π)', 'quote_amount'], ['Payé (milli-π)', 'amount_paid'], ['Planifié le', 'scheduled_for']].map(([h, k]) => ({ h, v: r => d(r[k]) })));
+  } else if (req.params.kind === 'customers') {
+    const { rows } = await query(`SELECT u.full_name,u.email,u.phone,u.role,u.pi_username,u.created_at,
+        (SELECT count(*) FROM orders o WHERE o.user_id=u.id) AS orders,(SELECT count(*) FROM service_requests sr WHERE sr.user_id=u.id) AS requests
+      FROM users u ORDER BY u.id`);
+    out = csv(rows, [['Nom', 'full_name'], ['E-mail', 'email'], ['Téléphone', 'phone'], ['Rôle', 'role'], ['Pseudo Pi', 'pi_username'], ['Inscrit le', 'created_at'], ['Commandes', 'orders'], ['Demandes de service', 'requests']].map(([h, k]) => ({ h, v: r => r[k] instanceof Date ? r[k].toISOString() : r[k] })));
   } else if (req.params.kind === 'stock') {
     const { rows } = await query(`SELECT p.sku,p.name,w.name AS warehouse,s.quantity,s.reserved,p.price FROM stock_levels s JOIN products p ON p.id=s.product_id JOIN warehouses w ON w.id=s.warehouse_id ORDER BY p.name`);
     out = csv(rows, [['SKU', 'sku'], ['Produit', 'name'], ['Entrepôt', 'warehouse'], ['Quantité', 'quantity'], ['Réservé', 'reserved'], ['Prix', 'price']].map(([h, k]) => ({ h, v: r => r[k] })));
   } else throw L.notFound();
   res.type('text/csv; charset=utf-8').set('Content-Disposition', `attachment; filename="${req.params.kind}-${new Date().toISOString().slice(0, 10)}.csv"`).send(out);
+}));
+
+// ───────── Comptabilité par période ─────────
+const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+const acctQ = z.object({ from: z.string().regex(dateRe), to: z.string().regex(dateRe), group: z.enum(['day', 'week', 'month', 'year']).default('month') });
+async function accounting({ from, to, group }) {
+  const tz = "AT TIME ZONE 'Africa/Abidjan'";
+  const base = `FROM payments p WHERE p.status='succeeded' AND (p.confirmed_at ${tz})::date BETWEEN $1 AND $2`;
+  const [series, byMethod, orders, reqs, topProducts, topServices] = await Promise.all([
+    query(`SELECT date_trunc('${group}', p.confirmed_at ${tz})::date AS bucket,
+        COALESCE(sum(p.amount) FILTER (WHERE p.kind='payment' AND p.order_id IS NOT NULL),0)::bigint AS products,
+        COALESCE(sum(p.amount) FILTER (WHERE p.kind='payment' AND p.service_request_id IS NOT NULL AND p.purpose<>'request_fee'),0)::bigint AS services,
+        COALESCE(sum(p.amount) FILTER (WHERE p.kind='payment' AND p.purpose='request_fee'),0)::bigint AS fees,
+        COALESCE(sum(p.amount) FILTER (WHERE p.kind='refund'),0)::bigint AS refunds,
+        count(*) FILTER (WHERE p.kind='payment')::int AS payments
+      ${base} GROUP BY 1 ORDER BY 1`, [from, to]),
+    query(`SELECT COALESCE(p.method,p.provider) AS method, COALESCE(sum(p.amount) FILTER (WHERE p.kind='payment'),0)::bigint AS amount, count(*) FILTER (WHERE p.kind='payment')::int AS n ${base} GROUP BY 1 ORDER BY 2 DESC`, [from, to]),
+    query(`SELECT count(*)::int AS n, COALESCE(sum(total) FILTER (WHERE status NOT IN ('cancelled','refunded')),0)::bigint AS total FROM orders WHERE (created_at ${tz})::date BETWEEN $1 AND $2`, [from, to]),
+    query(`SELECT count(*) FILTER (WHERE status<>'awaiting_fee')::int AS n, count(*) FILTER (WHERE status IN ('quoted'))::int AS quoted,
+        count(*) FILTER (WHERE status IN ('paid','scheduled','in_progress','completed'))::int AS accepted, count(*) FILTER (WHERE status='declined')::int AS declined
+       FROM service_requests WHERE (created_at ${tz})::date BETWEEN $1 AND $2`, [from, to]),
+    query(`SELECT p.name, sum(oi.quantity)::int AS qty, sum(oi.line_total)::bigint AS revenue FROM order_items oi JOIN orders o ON o.id=oi.order_id JOIN products p ON p.id=oi.product_id
+            WHERE o.status NOT IN ('cancelled','refunded','pending_payment','payment_in_progress') AND (o.created_at ${tz})::date BETWEEN $1 AND $2 GROUP BY p.id ORDER BY revenue DESC LIMIT 8`, [from, to]),
+    query(`SELECT s.name, count(*)::int AS n, COALESCE(sum(sr.amount_paid),0)::bigint AS revenue FROM service_requests sr JOIN services s ON s.id=sr.service_id
+            WHERE sr.status<>'awaiting_fee' AND (sr.created_at ${tz})::date BETWEEN $1 AND $2 GROUP BY s.id ORDER BY revenue DESC, n DESC LIMIT 8`, [from, to]),
+  ]);
+  const fmt = b => {
+    const d = new Date(b); const y = d.getUTCFullYear(), m = String(d.getUTCMonth() + 1).padStart(2, '0'), dd = String(d.getUTCDate()).padStart(2, '0');
+    return group === 'year' ? `${y}` : group === 'month' ? `${y}-${m}` : group === 'week' ? `Sem. du ${dd}/${m}/${y}` : `${dd}/${m}/${y}`;
+  };
+  const rows = series.rows.map(r => ({ bucket: r.bucket, label: fmt(r.bucket), products: Number(r.products), services: Number(r.services), fees: Number(r.fees), refunds: Number(r.refunds), payments: r.payments,
+    gross: Number(r.products) + Number(r.services) + Number(r.fees), net: Number(r.products) + Number(r.services) + Number(r.fees) - Number(r.refunds) }));
+  const sum = k => rows.reduce((a, r) => a + r[k], 0);
+  const totals = { products: sum('products'), services: sum('services'), fees: sum('fees'), refunds: sum('refunds'), payments: sum('payments'), gross: sum('gross'), net: sum('net'),
+    orders: orders.rows[0].n, orders_total: Number(orders.rows[0].total), requests: reqs.rows[0].n, quoted: reqs.rows[0].quoted, accepted: reqs.rows[0].accepted, declined: reqs.rows[0].declined };
+  totals.avg_payment = totals.payments ? Math.round((totals.gross) / totals.payments) : 0;
+  return { from, to, group, rows, totals, by_method: byMethod.rows.map(r => ({ ...r, amount: Number(r.amount) })), top_products: topProducts.rows.map(r => ({ ...r, revenue: Number(r.revenue) })),
+    top_services: topServices.rows.map(r => ({ ...r, revenue: Number(r.revenue) })) };
+}
+r.get('/accounting', P('stats'), L.wrap(async (req, res) => {
+  const q = L.parse(acctQ, req.query);
+  if (q.from > q.to) throw L.bad('La date de début doit précéder la date de fin');
+  const cur = await accounting(q);
+  // période précédente de même durée, pour comparer
+  const days = Math.round((new Date(q.to) - new Date(q.from)) / 864e5) + 1;
+  const pTo = new Date(new Date(q.from).getTime() - 864e5), pFrom = new Date(pTo.getTime() - (days - 1) * 864e5);
+  const prev = await accounting({ from: pFrom.toISOString().slice(0, 10), to: pTo.toISOString().slice(0, 10), group: q.group });
+  res.json({ ...cur, previous: { from: pFrom.toISOString().slice(0, 10), to: pTo.toISOString().slice(0, 10), totals: prev.totals } });
+}));
+r.get('/accounting.csv', P('stats'), L.wrap(async (req, res) => {
+  const a = await accounting(L.parse(acctQ, req.query));
+  const out = csv([...a.rows, { label: 'TOTAL', ...a.totals }], [['Période', 'label'], ['Produits (milli-π)', 'products'], ['Services (milli-π)', 'services'], ['Frais de devis (milli-π)', 'fees'], ['Remboursements (milli-π)', 'refunds'], ['Net (milli-π)', 'net'], ['Paiements', 'payments']].map(([h, k]) => ({ h, v: r => r[k] })));
+  res.type('text/csv; charset=utf-8').set('Content-Disposition', `attachment; filename="comptabilite-${a.from}_${a.to}.csv"`).send(out);
+}));
+r.get('/accounting.pdf', P('stats'), L.wrap(async (req, res) => {
+  const a = await accounting(L.parse(acctQ, req.query));
+  const buf = await pdf.accountingPdf(a);
+  res.type('application/pdf').set('Content-Disposition', `attachment; filename="comptabilite-${a.from}_${a.to}.pdf"`).send(buf);
+}));
+
+// Paramètres (frais de demande de devis)
+r.get('/settings', P('services'), L.wrap(async (_q, res) => res.json({ service_request_fee: await require('../services/serviceRequests').getFee() })));
+r.put('/settings', P('services'), L.wrap(async (req, res) => {
+  const b = L.parse(z.object({ service_request_fee: z.coerce.number().int().min(0).max(1e9) }), req.body);
+  await query(`INSERT INTO settings(key,value) VALUES ('service_request_fee',$1::jsonb) ON CONFLICT (key) DO UPDATE SET value=$1::jsonb`, [JSON.stringify(b.service_request_fee)]);
+  await L.audit(req, 'settings.fee', 'settings', 'service_request_fee', b);
+  res.json({ ok: true });
 }));
 
 // ───────── Produits ─────────
@@ -469,6 +546,12 @@ r.put('/services/:id', P('services'), L.wrap(async (req, res) => {
 }));
 r.get('/service-requests', P('services'), L.wrap(async (req, res) => res.json({ requests: await srv.listAll({ status: req.query.status, q: req.query.q }) })));
 r.get('/service-requests/:id', P('services'), L.wrap(async (req, res) => res.json({ request: await srv.get(L.parse(id, req.params.id)) })));
+r.get('/service-requests/:id/quote.pdf', P('services'), L.wrap(async (req, res) => {
+  const request = await srv.get(L.parse(id, req.params.id));
+  if (!request.quote_amount) throw L.conflict('Le devis n\'est pas encore établi');
+  const { rows: [c] } = await query('SELECT full_name,email,phone FROM users WHERE id=$1', [request.user_id]);
+  res.type('application/pdf').set('Content-Disposition', `attachment; filename="DEVIS-${request.number}.pdf"`).send(await pdf.serviceQuotePdf({ request, customer: c }));
+}));
 r.post('/service-requests/:id/quote', P('services'), L.wrap(async (req, res) => {
   const b = L.parse(z.object({ amount: z.coerce.number().int().positive().max(1e12), details: z.string().trim().min(3).max(3000),
     valid_until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable() }), req.body);

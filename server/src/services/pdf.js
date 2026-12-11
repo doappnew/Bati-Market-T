@@ -100,4 +100,52 @@ const receiptPdf = ({ payment, order, customer }) => toBuffer(doc => {
   doc.moveDown().font('Helvetica').fontSize(9).fillColor(GREY).text(`Total commande : ${fcfa(order.total)} — Payé : ${fcfa(order.amount_paid)}`);
 });
 
-module.exports = { invoicePdf, quotePdf, receiptPdf };
+const PURPOSE = { full: 'Paiement', deposit: 'Acompte', balance: 'Solde', refund: 'Remboursement', request_fee: 'Frais de demande de devis' };
+
+// Reçu d'un paiement de service (frais de demande ou devis payé)
+const serviceReceiptPdf = ({ payment, request, customer }) => toBuffer(doc => {
+  header(doc, 'REÇU DE PAIEMENT', payment.receipt_number, payment.confirmed_at);
+  customerBlock(doc, 'Client', customer.full_name, customer.email);
+  doc.font('Helvetica').fontSize(11).fillColor('#111')
+    .text(`Service : ${request.service_name} — ${request.title}`).text(`Demande : ${request.number}`)
+    .text(`Nature : ${PURPOSE[payment.purpose] || payment.purpose}`).text(`Transaction : ${payment.reference}`)
+    .text(`Moyen : ${payment.method || payment.provider} (Pi Network)`).moveDown();
+  doc.font('Helvetica-Bold').fontSize(16).fillColor(ORANGE).text(fcfa(payment.amount));
+  if (request.quote_amount) doc.moveDown().font('Helvetica').fontSize(9).fillColor(GREY).text(`Montant du devis : ${fcfa(request.quote_amount)} — Payé : ${fcfa(request.amount_paid)}`);
+});
+
+// Devis d'un service (client et administrateur)
+const serviceQuotePdf = ({ request, customer }) => toBuffer(doc => {
+  header(doc, 'DEVIS DE SERVICE', request.number, request.quoted_at || request.created_at);
+  customerBlock(doc, 'Client', customer.full_name, `${customer.email}${customer.phone ? ' · ' + customer.phone : ''}`);
+  customerBlock(doc, 'Chantier', `${request.address}, ${request.city}`, request.desired_date ? `Date souhaitée : ${fmtDate(request.desired_date)}` : '');
+  doc.font('Helvetica-Bold').fontSize(12).fillColor(BLUE).text(`${request.service_name} — ${request.title}`);
+  doc.moveDown(0.3).font('Helvetica').fontSize(10).fillColor('#111').text(request.description);
+  doc.moveDown();
+  doc.font('Helvetica-Bold').fontSize(10).fillColor(BLUE).text('Détail du devis');
+  doc.font('Helvetica').fontSize(10).fillColor('#111').text(request.quote_details || 'Devis en cours d\'établissement.');
+  doc.moveDown();
+  if (request.quote_amount) { totals(doc, [['TOTAL', fcfa(request.quote_amount), true]]); }
+  doc.font('Helvetica').fontSize(9).fillColor(GREY);
+  if (request.quote_valid_until) doc.text(`Devis valable jusqu'au ${fmtDate(request.quote_valid_until)}. Montants en Pi (π).`);
+  if (request.request_fee > 0) doc.text(`Frais de demande réglés séparément : ${fcfa(request.request_fee)}.`);
+});
+
+// État comptable d'une période
+const accountingPdf = ({ from, to, group, rows, totals: t }) => toBuffer(doc => {
+  header(doc, 'ÉTAT COMPTABLE', `${from} → ${to}`, new Date());
+  const cols = [['Période', 90], ['Produits', 85], ['Services', 85], ['Frais devis', 80], ['Remb.', 70], ['Net', 105]];
+  let y = doc.y; doc.rect(40, y, 515, 20).fill(BLUE); doc.fillColor('#fff').font('Helvetica-Bold').fontSize(9);
+  let x = 46; cols.forEach(([h, w], i) => { doc.text(h, x, y + 6, { width: w - 8, align: i ? 'right' : 'left' }); x += w; });
+  y += 24; doc.font('Helvetica').fillColor('#111');
+  const line = (r, bold) => {
+    if (y > 760) { doc.addPage(); y = 50; }
+    if (bold) doc.font('Helvetica-Bold'); x = 46;
+    [r.label, fcfa(r.products), fcfa(r.services), fcfa(r.fees), '- ' + fcfa(r.refunds), fcfa(r.net)].forEach((c, i) => { doc.fontSize(9).text(c, x, y, { width: cols[i][1] - 8, align: i ? 'right' : 'left', lineBreak: false }); x += cols[i][1]; });
+    doc.font('Helvetica'); y += 18;
+  };
+  rows.forEach(r => line(r)); doc.moveTo(40, y).lineTo(555, y).stroke(BLUE); y += 6; line({ label: 'TOTAL', ...t }, true);
+  doc.y = y + 16; doc.fontSize(9).fillColor(GREY).text(`Groupé par ${{ day: 'jour', week: 'semaine', month: 'mois', year: 'année' }[group]}. Montants encaissés en Pi (π). ${t.payments} paiement(s), ${t.orders} commande(s), ${t.requests} demande(s) de service.`, 40);
+});
+
+module.exports = { invoicePdf, quotePdf, receiptPdf, serviceReceiptPdf, serviceQuotePdf, accountingPdf };

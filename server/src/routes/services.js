@@ -12,6 +12,7 @@ r.get('/services', L.wrap(async (_req, res) => {
   res.json({ services: rows });
 }));
 
+r.get('/service-fee', L.wrap(async (_req, res) => res.json({ fee: await sr.getFee() })));
 r.use('/service-requests', L.requireAuth);
 r.post('/service-requests', L.wrap(async (req, res) => {
   const b = L.parse(z.object({
@@ -25,4 +26,12 @@ r.post('/service-requests', L.wrap(async (req, res) => {
 r.get('/service-requests', L.wrap(async (req, res) => res.json({ requests: await sr.listMine(req.user.id) })));
 r.get('/service-requests/:id', L.wrap(async (req, res) => res.json({ request: await sr.get(L.parse(z.coerce.number().int().positive(), req.params.id), req.user.id) })));
 r.post('/service-requests/:id/cancel', L.wrap(async (req, res) => { await sr.cancel(req.user, L.parse(z.coerce.number().int().positive(), req.params.id)); res.json({ ok: true }); }));
+r.post('/service-requests/:id/decline', L.wrap(async (req, res) => { await sr.declineQuote(req.user, L.parse(z.coerce.number().int().positive(), req.params.id)); res.json({ ok: true }); }));
+r.get('/service-requests/:id/quote.pdf', L.wrap(async (req, res) => {
+  const pdf = require('../services/pdf');
+  const request = await sr.get(L.parse(z.coerce.number().int().positive(), req.params.id), L.isStaff(req.user) ? null : req.user.id);
+  if (!request.quote_amount) throw L.conflict('Le devis n\'est pas encore établi');
+  const { rows: [c] } = await query('SELECT full_name,email,phone FROM users WHERE id=$1', [request.user_id]);
+  res.type('application/pdf').set('Content-Disposition', `inline; filename="DEVIS-${request.number}.pdf"`).send(await pdf.serviceQuotePdf({ request, customer: c }));
+}));
 module.exports = r;

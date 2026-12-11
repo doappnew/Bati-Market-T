@@ -144,6 +144,13 @@ r.get('/orders/:id/invoice.pdf', L.wrap(async (req, res) => {
 r.get('/payments/:reference/receipt.pdf', L.wrap(async (req, res) => {
   const { rows: [p] } = await query("SELECT * FROM payments WHERE reference=$1 AND status='succeeded'", [req.params.reference]);
   if (!p) throw L.notFound('Reçu introuvable');
+  if (p.service_request_id) {
+    const sr = require('../services/serviceRequests');
+    const request = await sr.get(p.service_request_id, L.isStaff(req.user) ? null : req.user.id);
+    const { rows: [c] } = await query('SELECT full_name,email FROM users WHERE id=$1', [p.user_id]);
+    const b = await pdf.serviceReceiptPdf({ payment: p, request, customer: c });
+    return res.type('application/pdf').set('Content-Disposition', `inline; filename="${p.receipt_number}.pdf"`).send(b);
+  }
   const o = await loadOrder(req, p.order_id);
   const { rows: [cust] } = await query('SELECT full_name,email FROM users WHERE id=$1', [o.user_id]);
   const buf = await pdf.receiptPdf({ payment: p, order: o, customer: cust });

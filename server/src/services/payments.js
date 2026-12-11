@@ -227,16 +227,20 @@ async function initiateService(user, requestId) {
   return tx(async client => {
     const { rows: [sr] } = await client.query('SELECT * FROM service_requests WHERE id=$1 AND user_id=$2 FOR UPDATE', [requestId, user.id]);
     if (!sr) throw notFound('Demande introuvable');
-    if (sr.status !== 'quoted' || !sr.quote_amount) throw conflict('Aucun devis à payer pour cette demande');
-    if (sr.quote_valid_until) {
-      const end = new Date(sr.quote_valid_until); end.setHours(23, 59, 59, 999);
-      if (end < new Date()) throw conflict('Ce devis a expiré : demandez un nouveau devis');
-    }
+    let purpose, amount, memo;
+    if (sr.status === 'awaiting_fee' && sr.request_fee > 0) { purpose = 'request_fee'; amount = sr.request_fee; memo = `Frais de demande ${sr.number}`; }
+    else if (sr.status === 'quoted' && sr.quote_amount) {
+      purpose = 'full'; amount = sr.quote_amount; memo = `Devis ${sr.number}`;
+      if (sr.quote_valid_until) {
+        const end = new Date(sr.quote_valid_until); end.setHours(23, 59, 59, 999);
+        if (end < new Date()) throw conflict('Ce devis a expiré : demandez un nouveau devis');
+      }
+    } else throw conflict('Aucun paiement à effectuer pour cette demande');
     await client.query("UPDATE payments SET status='cancelled' WHERE service_request_id=$1 AND status='pending' AND kind='payment'", [sr.id]);
     const { rows: [payment] } = await client.query(
-      `INSERT INTO payments(service_request_id,user_id,provider,method,purpose,amount,reference) VALUES ($1,$2,'pi','pi','full',$3,$4) RETURNING *`,
-      [sr.id, user.id, sr.quote_amount, newReference()]);
-    return { reference: payment.reference, amount: payment.amount, purpose: 'full', memo: `Devis ${sr.number}` };
+      `INSERT INTO payments(service_request_id,user_id,provider,method,purpose,amount,reference) VALUES ($1,$2,'pi','pi',$3,$4,$5) RETURNING *`,
+      [sr.id, user.id, purpose, amount, newReference()]);
+    return { reference: payment.reference, amount: payment.amount, purpose, memo };
   });
 }
 
